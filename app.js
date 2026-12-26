@@ -1,6 +1,6 @@
 const STORAGE_KEY = "tausender-state-v1";
 const THEME_STORAGE_KEY = "tausender-theme";
-const CATEGORIES = ["1000", "2000", "3000", "4000", "5000", "6000", "10000"];
+const CATEGORIES = ["10000", "2000", "3000", "4000", "5000", "6000"];
 
 function createPlayer(index) {
   return { id: `p${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`, name: `Spieler ${index + 1}` };
@@ -21,6 +21,8 @@ function loadState() {
 }
 
 let state;
+let selectedCalendarDay;
+let displayedCalendarMonth;
 const message = document.querySelector("#app-message");
 
 function showMessage(text) {
@@ -32,6 +34,22 @@ function persist() {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 }
 
+function localDateKey(date = new Date()) {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function gameDay(game) {
+  if (/^\d{4}-\d{2}-\d{2}$/.test(game.day || "")) return game.day;
+  return localDateKey(new Date(game.date));
+}
+
+function dateFromKey(day) {
+  return new Date(`${day}T12:00:00`);
+}
+
 function totals() {
   return state.players.map((player) => {
     const result = { player, score: 0, wins: 0, achievements: Object.fromEntries(CATEGORIES.map((category) => [category, 0])) };
@@ -40,6 +58,7 @@ function totals() {
       if (!entry) continue;
       result.score += entry.dice;
       for (const category of CATEGORIES) result.achievements[category] += entry.achievements[category] || 0;
+      result.achievements["10000"] += entry.achievements["1000"] || 0;
       const highest = Math.max(...state.players.map((candidate) => game.results[candidate.id]?.dice ?? -1));
       if (entry.dice === highest) result.wins += 1;
     }
@@ -71,9 +90,15 @@ function renderStarter() {
   select.value = state.players.some((player) => player.id === current) ? current : suggested;
 }
 
+function playersFromStarter(starterId) {
+  const startIndex = state.players.findIndex((player) => player.id === starterId);
+  if (startIndex < 1) return state.players;
+  return [...state.players.slice(startIndex), ...state.players.slice(0, startIndex)];
+}
+
 function renderEntries() {
-  document.querySelector("#game-entries").innerHTML = state.players.map((player, index) => `
-    <article class="entry-card">
+  document.querySelector("#game-entries").innerHTML = playersFromStarter(document.querySelector("#starter").value).map((player, index) => `
+    <article class="entry-card" data-player-id="${escapeHtml(player.id)}">
       <h3>${index + 1}. ${escapeHtml(player.name)}</h3>
       <label class="dice-label" for="dice-${player.id}">Letzte Würfelzahl</label>
       <input class="dice-input" id="dice-${player.id}" name="dice-${player.id}" type="number" min="0" step="1" inputmode="numeric" required>
@@ -88,9 +113,18 @@ function renderEntries() {
     </article>`).join("");
 }
 
+function updateEntryOrder() {
+  const container = document.querySelector("#game-entries");
+  playersFromStarter(document.querySelector("#starter").value).forEach((player, index) => {
+    const card = container.querySelector(`[data-player-id="${CSS.escape(player.id)}"]`);
+    if (!card) return;
+    card.querySelector("h3").textContent = `${index + 1}. ${player.name}`;
+    container.append(card);
+  });
+}
+
 function renderStats() {
   const summary = totals();
-  const totalScore = summary.reduce((sum, row) => sum + row.score, 0);
   const maxScore = Math.max(0, ...summary.map((row) => row.score));
   const scoreChart = document.querySelector("#score-chart");
   scoreChart.innerHTML = summary.length ? summary.map((row) => `
@@ -103,35 +137,167 @@ function renderStats() {
     </div>`).join("") : `<p class="empty-chart">Füge Spieler hinzu, um die Übersicht zu sehen.</p>`;
 
   const head = document.querySelector("#stats-head");
-  head.innerHTML = `<th scope="col">Spieler</th><th scope="col">Summe</th><th scope="col">Siege</th>${CATEGORIES.map((category) => `<th scope="col">${Number(category).toLocaleString("de-DE")}</th>`).join("")}`;
+  head.innerHTML = `<th scope="col">Spieler</th><th scope="col">Siege</th>${CATEGORIES.map((category) => `<th scope="col">${Number(category).toLocaleString("de-DE")}</th>`).join("")}`;
   document.querySelector("#stats-body").innerHTML = summary.map((row) => `
-    <tr><td>${escapeHtml(row.player.name)}</td><td><strong>${row.score.toLocaleString("de-DE")}</strong></td><td>${row.wins}</td>
+    <tr><td>${escapeHtml(row.player.name)}</td><td>${row.wins}</td>
     ${CATEGORIES.map((category) => `<td>${row.achievements[category]}</td>`).join("")}</tr>`).join("");
-  const totalsByCategory = Object.fromEntries(CATEGORIES.map((category) => [category, summary.reduce((sum, row) => sum + row.achievements[category], 0)]));
-  document.querySelector("#stats-foot").innerHTML = `<tr><td>Gesamt</td><td>${totalScore.toLocaleString("de-DE")}</td><td>${summary.reduce((sum, row) => sum + row.wins, 0)}</td>${CATEGORIES.map((category) => `<td>${totalsByCategory[category]}</td>`).join("")}</tr>`;
+  const achievementTotals = Object.fromEntries(CATEGORIES.map((category) => [
+    category,
+    summary.reduce((sum, row) => sum + row.achievements[category], 0)
+  ]));
+  document.querySelector("#stats-foot").innerHTML = `
+    <tr>
+      <td>Gesamt</td><td></td>
+      ${CATEGORIES.map((category) => `<td>${achievementTotals[category]}</td>`).join("")}
+    </tr>`;
   document.querySelector("#game-count").textContent = `${state.games.length} ${state.games.length === 1 ? "Spiel" : "Spiele"}`;
 }
 
 function renderHistory() {
   const container = document.querySelector("#history-list");
+  const exportButton = document.querySelector("#export-games");
+  exportButton.disabled = state.games.length === 0;
+  document.querySelector("#reset-games").disabled = state.games.length === 0;
   if (!state.games.length) {
     container.innerHTML = `<div class="empty-history">Noch keine Spiele gespeichert. Dein erster Eintrag erscheint hier.</div>`;
     return;
   }
-  container.innerHTML = [...state.games].reverse().map((game) => {
+  const groups = new Map();
+  for (const game of state.games) {
+    const day = gameDay(game);
+    if (!groups.has(day)) groups.set(day, []);
+    groups.get(day).push(game);
+  }
+  container.innerHTML = [...groups.entries()].sort(([dayA], [dayB]) => dayB.localeCompare(dayA)).map(([day, games]) => `
+    <section class="day-group" aria-label="Spiele vom ${escapeHtml(new Date(`${day}T12:00:00`).toLocaleDateString("de-DE", { dateStyle: "full" }))}">
+      <h3 class="day-heading">${escapeHtml(new Date(`${day}T12:00:00`).toLocaleDateString("de-DE", { dateStyle: "full" }))}</h3>
+      ${[...games].reverse().map((game) => {
+        const high = Math.max(...state.players.map((player) => game.results[player.id]?.dice ?? -1));
+        const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
+        const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+        return `<article class="history-card">
+          <div class="history-top"><div><div class="history-date">Spiel · ${time} Uhr</div><div class="history-starter">Start: ${escapeHtml(starter)}</div></div>
+          <button class="history-delete" type="button" data-delete="${escapeHtml(game.id)}" aria-label="Spiel vom ${escapeHtml(day)} um ${time} Uhr löschen">Löschen</button></div>
+          <div class="history-results">${state.players.map((player) => {
+            const result = game.results[player.id];
+            const achievements = CATEGORIES.reduce((sum, category) => sum + (result?.achievements[category] || 0), 0)
+              + (result?.achievements["1000"] || 0);
+            return `<span class="history-result ${result?.dice === high ? "winner" : ""}">${escapeHtml(player.name)} · ${result?.dice ?? 0}${result?.dice === high ? " ★" : ""}${achievements ? ` · ${achievements} Erfolge` : ""}</span>`;
+          }).join("")}</div>
+        </article>`;
+      }).join("")}
+    </section>`).join("");
+}
+
+function renderCalendar() {
+  const year = displayedCalendarMonth.getFullYear();
+  const month = displayedCalendarMonth.getMonth();
+  const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const gamesPerDay = new Map();
+  for (const game of state.games) {
+    const day = gameDay(game);
+    gamesPerDay.set(day, (gamesPerDay.get(day) || 0) + 1);
+  }
+
+  document.querySelector("#calendar-month").textContent = new Date(year, month, 1)
+    .toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  const cells = Array.from({ length: firstWeekday }, () => `<span class="calendar-empty" aria-hidden="true"></span>`);
+  for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
+    const day = localDateKey(new Date(year, month, dayNumber));
+    const gameCount = gamesPerDay.get(day) || 0;
+    const classes = ["calendar-day", gameCount ? "has-games" : "", day === selectedCalendarDay ? "selected" : "", day === localDateKey() ? "today" : ""]
+      .filter(Boolean).join(" ");
+    const label = dateFromKey(day).toLocaleDateString("de-DE", { dateStyle: "full" });
+    cells.push(`<button class="${classes}" type="button" data-calendar-day="${day}" aria-label="${label}${gameCount ? `, ${gameCount} ${gameCount === 1 ? "Spiel" : "Spiele"}` : ", keine Spiele"}" aria-pressed="${day === selectedCalendarDay}">
+      <span>${dayNumber}</span>${gameCount ? `<span class="calendar-game-count">${gameCount}</span>` : ""}
+    </button>`);
+  }
+  document.querySelector("#calendar-grid").innerHTML = cells.join("");
+
+  const selectedDate = dateFromKey(selectedCalendarDay);
+  document.querySelector("#calendar-day-heading").textContent = `Spiele am ${selectedDate.toLocaleDateString("de-DE", { dateStyle: "full" })}`;
+  const games = state.games.filter((game) => gameDay(game) === selectedCalendarDay)
+    .sort((gameA, gameB) => new Date(gameA.date) - new Date(gameB.date));
+  const results = document.querySelector("#calendar-day-results");
+  if (!games.length) {
+    results.innerHTML = `<p class="calendar-empty-results">An diesem Tag wurden keine Spiele erfasst.</p>`;
+    return;
+  }
+  results.innerHTML = games.map((game, gameIndex) => {
     const high = Math.max(...state.players.map((player) => game.results[player.id]?.dice ?? -1));
     const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
-    const date = new Date(game.date).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short" });
-    return `<article class="history-card">
-      <div class="history-top"><div><div class="history-date">${date}</div><div class="history-starter">Start: ${escapeHtml(starter)}</div></div>
-      <button class="history-delete" type="button" data-delete="${escapeHtml(game.id)}" aria-label="Spiel vom ${date} löschen">Löschen</button></div>
-      <div class="history-results">${state.players.map((player) => {
-        const result = game.results[player.id];
-        const achievements = CATEGORIES.reduce((sum, category) => sum + (result?.achievements[category] || 0), 0);
-        return `<span class="history-result ${result?.dice === high ? "winner" : ""}">${escapeHtml(player.name)} · ${result?.dice ?? 0}${result?.dice === high ? " ★" : ""}${achievements ? ` · ${achievements} Erfolge` : ""}</span>`;
+    const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    return `<article class="calendar-result-card">
+      <div class="calendar-result-heading"><strong>Spiel ${gameIndex + 1}</strong><span>${time} Uhr · Start: ${escapeHtml(starter)}</span></div>
+      <div class="calendar-player-results">${state.players.map((player) => {
+        const result = game.results[player.id] || { dice: 0, achievements: {} };
+        const achievements = CATEGORIES
+          .map((category) => [category, (result.achievements[category] || 0) + (category === "10000" ? result.achievements["1000"] || 0 : 0)])
+          .filter(([, count]) => count > 0)
+          .map(([category, count]) => `${Number(category).toLocaleString("de-DE")}er × ${count}`);
+        return `<div class="calendar-player-result">
+          <strong>${escapeHtml(player.name)}${result.dice === high ? " ★" : ""}</strong>
+          <span>${result.dice.toLocaleString("de-DE")} Punkte${achievements.length ? ` · ${achievements.join(" · ")}` : ""}</span>
+        </div>`;
       }).join("")}</div>
     </article>`;
   }).join("");
+}
+
+function moveCalendarMonth(offset) {
+  const year = displayedCalendarMonth.getFullYear();
+  const month = displayedCalendarMonth.getMonth() + offset;
+  const dayNumber = dateFromKey(selectedCalendarDay).getDate();
+  const targetMonth = new Date(year, month, 1);
+  const targetDay = Math.min(dayNumber, new Date(year, month + 1, 0).getDate());
+  displayedCalendarMonth = targetMonth;
+  selectedCalendarDay = localDateKey(new Date(year, month, targetDay));
+  renderCalendar();
+}
+
+function csvCell(value) {
+  let text = String(value ?? "");
+  if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
+  return `"${text.replace(/"/g, '""')}"`;
+}
+
+function exportGames() {
+  const rows = [[
+    "Spieltag", "Spiel-Nr. am Tag", "Uhrzeit", "Startspieler", "Spieler",
+    "Letzte Würfelzahl", "Sieg", ...CATEGORIES.map((category) => `${Number(category).toLocaleString("de-DE")}er`)
+  ]];
+  const gamesByDay = new Map();
+  for (const game of state.games) {
+    const day = gameDay(game);
+    if (!gamesByDay.has(day)) gamesByDay.set(day, []);
+    gamesByDay.get(day).push(game);
+  }
+  for (const [day, games] of [...gamesByDay.entries()].sort(([dayA], [dayB]) => dayA.localeCompare(dayB))) {
+    games.sort((gameA, gameB) => new Date(gameA.date) - new Date(gameB.date));
+    games.forEach((game, gameIndex) => {
+      const highest = Math.max(...state.players.map((player) => game.results[player.id]?.dice ?? -1));
+      const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
+      const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      for (const player of state.players) {
+        const result = game.results[player.id] || { dice: 0, achievements: {} };
+        const achievementCount = (category) => (result.achievements[category] || 0)
+          + (category === "10000" ? result.achievements["1000"] || 0 : 0);
+        rows.push([
+          day, gameIndex + 1, time, starter, player.name, result.dice,
+          result.dice === highest ? "Ja" : "Nein",
+          ...CATEGORIES.map((category) => achievementCount(category))
+        ]);
+      }
+    });
+  }
+  const csv = `\uFEFF${rows.map((row) => row.map(csvCell).join(";")).join("\r\n")}`;
+  const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = `zehntausender-spielstaende-${localDateKey()}.csv`;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 function render() {
@@ -139,6 +305,7 @@ function render() {
   renderStarter();
   renderEntries();
   renderStats();
+  renderCalendar();
   renderHistory();
 }
 
@@ -187,6 +354,17 @@ document.querySelector("#add-player").addEventListener("click", () => {
   render();
 });
 
+document.querySelector("#starter").addEventListener("change", updateEntryOrder);
+document.querySelector("#export-games").addEventListener("click", exportGames);
+document.querySelector("#calendar-prev").addEventListener("click", () => moveCalendarMonth(-1));
+document.querySelector("#calendar-next").addEventListener("click", () => moveCalendarMonth(1));
+document.querySelector("#calendar-grid").addEventListener("click", (event) => {
+  const button = event.target.closest("[data-calendar-day]");
+  if (!button) return;
+  selectedCalendarDay = button.dataset.calendarDay;
+  renderCalendar();
+});
+
 document.querySelector("#players-list").addEventListener("click", (event) => {
   const button = event.target.closest("[data-remove-player]");
   if (!button || state.games.length || state.players.length <= 2) return;
@@ -217,7 +395,20 @@ document.querySelector("#game-form").addEventListener("submit", (event) => {
     }
     player.name = name;
   }
-  state.games.push({ id: crypto.randomUUID(), date: new Date().toISOString(), starterId: document.querySelector("#starter").value, results });
+  const selectedDay = document.querySelector("#game-day").value;
+  if (!selectedDay) {
+    showMessage("Bitte wähle einen Spieltag aus.");
+    return;
+  }
+  state.games.push({
+    id: crypto.randomUUID(),
+    date: new Date().toISOString(),
+    day: selectedDay,
+    starterId: document.querySelector("#starter").value,
+    results
+  });
+  selectedCalendarDay = selectedDay;
+  displayedCalendarMonth = dateFromKey(selectedDay);
   persist();
   const standings = totals();
   const lowest = Math.min(...standings.map((standing) => standing.score));
@@ -236,10 +427,26 @@ document.querySelector("#history-list").addEventListener("click", (event) => {
   render();
 });
 
+document.querySelector("#reset-games").addEventListener("click", () => {
+  if (!state.games.length) return;
+  if (!confirm("Alle gespeicherten Spiele und Spielstände wirklich löschen? Spielernamen und Reihenfolge bleiben erhalten.")) return;
+  state.games = [];
+  selectedCalendarDay = localDateKey();
+  displayedCalendarMonth = dateFromKey(selectedCalendarDay);
+  persist();
+  showMessage("Alle Spielstände wurden gelöscht. Spielernamen und Reihenfolge bleiben erhalten.");
+  render();
+});
+
 try {
   applyTheme(localStorage.getItem(THEME_STORAGE_KEY) || "light");
+  document.querySelector("#game-day").value = localDateKey();
   state = loadState();
   if (state.players.length < 2 || state.players.length > 6) throw new Error("Die Anzahl gespeicherter Spieler muss zwischen zwei und sechs liegen.");
+  selectedCalendarDay = state.games.length
+    ? [...state.games].map(gameDay).sort().at(-1)
+    : localDateKey();
+  displayedCalendarMonth = dateFromKey(selectedCalendarDay);
   render();
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch((error) => {

@@ -5,9 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="theme-color" content="#f8fafb">
     <meta name="description" content="Spielstände und Erfolge für das 1000er-Würfelspiel erfassen.">
+    <meta name="apple-mobile-web-app-title" content="Zehntausender">
     <title>Zehntausender – Spielstände</title>
     <link rel="manifest" href="manifest.json">
     <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
     <link rel="stylesheet" href="styles.css">
   </head>
   <body>
@@ -50,7 +53,6 @@
             <thead>
               <tr id="stats-head">
                 <th scope="col">Spieler</th>
-                <th scope="col">Summe</th>
                 <th scope="col">Siege</th>
               </tr>
             </thead>
@@ -58,7 +60,7 @@
             <tfoot id="stats-foot"></tfoot>
           </table>
         </div>
-        <p class="table-note">Auf dem Handy kannst du die Tabelle seitlich wischen. Gleichstand zählt für alle Bestplatzierten als Sieg.</p>
+        <p class="table-note">Die Gesamtpunktzahl pro Spieler siehst du im Balkendiagramm. Auf dem Handy kannst du die Tabelle seitlich wischen.</p>
       </section>
 
       <section class="panel setup-panel" aria-labelledby="players-heading">
@@ -88,6 +90,10 @@
           <span class="entry-number" aria-hidden="true">＋</span>
         </div>
         <p class="section-copy">Trage pro Spieler die letzte Würfelzahl ein und ergänze die erreichten Tausender.</p>
+        <label class="game-day-field" for="game-day">
+          <span>Spieltag</span>
+          <input id="game-day" type="date" required>
+        </label>
         <label class="starter-label" for="starter">Wer startet dieses Spiel?</label>
         <select id="starter" class="starter-select"></select>
         <form id="game-form">
@@ -96,11 +102,37 @@
         </form>
       </section>
 
+      <section class="panel calendar-panel" aria-labelledby="calendar-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">SPIELTAGE AUF EINEN BLICK</p>
+            <h2 id="calendar-heading">Kalender</h2>
+          </div>
+          <div class="calendar-controls">
+            <button id="calendar-prev" class="calendar-nav" type="button" aria-label="Vorheriger Monat">‹</button>
+            <span id="calendar-month" class="calendar-month"></span>
+            <button id="calendar-next" class="calendar-nav" type="button" aria-label="Nächster Monat">›</button>
+          </div>
+        </div>
+        <div class="calendar-weekdays" aria-hidden="true">
+          <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+        </div>
+        <div id="calendar-grid" class="calendar-grid" role="group" aria-label="Spieltage auswählen"></div>
+        <div class="calendar-day-panel">
+          <h3 id="calendar-day-heading" class="calendar-day-heading"></h3>
+          <div id="calendar-day-results" class="calendar-day-results"></div>
+        </div>
+      </section>
+
       <section class="history-section" aria-labelledby="history-heading">
         <div class="section-heading">
           <div>
             <p class="eyebrow">BISHERIGE SPIELE</p>
             <h2 id="history-heading">Verlauf</h2>
+          </div>
+          <div class="history-actions">
+            <button id="export-games" class="button button-secondary export-button" type="button" disabled>↓ CSV exportieren</button>
+            <button id="reset-games" class="button button-danger reset-button" type="button" disabled>Spielstände löschen</button>
           </div>
         </div>
         <div id="history-list" class="history-list"></div>
