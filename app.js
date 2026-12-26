@@ -24,6 +24,45 @@ function matchScores(matchId, matchState = state) {
   ]));
 }
 
+function matchSummaries() {
+  const gamesByMatch = new Map();
+  for (const game of state.games) {
+    const matchId = game.matchId || game.id;
+    if (!gamesByMatch.has(matchId)) gamesByMatch.set(matchId, []);
+    gamesByMatch.get(matchId).push(game);
+  }
+
+  return [...gamesByMatch.entries()].map(([id, games]) => {
+    games.sort((gameA, gameB) => new Date(gameA.date) - new Date(gameB.date));
+    const scores = Object.fromEntries(state.players.map((player) => [
+      player.id,
+      games.reduce((score, game) => score + (game.results[player.id]?.dice || 0), 0)
+    ]));
+    const achievements = Object.fromEntries(state.players.map((player) => [
+      player.id,
+      Object.fromEntries(CATEGORIES.map((category) => [
+        category,
+        games.reduce((sum, game) => {
+          const result = game.results[player.id]?.achievements;
+          return sum + (result?.[category] || 0) + (category === "10000" ? result?.["1000"] || 0 : 0);
+        }, 0)
+      ]))
+    ]));
+    const completedMatch = state.matches.find((match) => match.id === id);
+
+    return {
+      id,
+      games,
+      day: gameDay(games[0]),
+      latestGame: games.at(-1),
+      scores,
+      achievements,
+      winnerIds: completedMatch?.winnerIds || [],
+      completed: Boolean(completedMatch || games.some((game) => game.matchEnded))
+    };
+  });
+}
+
 function migrateMatchTracking(savedState) {
   if (typeof savedState.currentMatchId === "string" && Array.isArray(savedState.matches)) {
     for (const game of savedState.games) {
@@ -192,7 +231,8 @@ function renderStats() {
       <td>Gesamt</td><td></td>
       ${CATEGORIES.map((category) => `<td>${achievementTotals[category]}</td>`).join("")}
     </tr>`;
-  document.querySelector("#game-count").textContent = `${state.games.length} ${state.games.length === 1 ? "Spiel" : "Spiele"}`;
+  const matchCount = matchSummaries().length;
+  document.querySelector("#game-count").textContent = `${matchCount} ${matchCount === 1 ? "Spiel" : "Spiele"}`;
 }
 
 function renderHistory() {
@@ -205,26 +245,25 @@ function renderHistory() {
     return;
   }
   const groups = new Map();
-  for (const game of state.games) {
-    const day = gameDay(game);
+  for (const match of matchSummaries()) {
+    const day = match.day;
     if (!groups.has(day)) groups.set(day, []);
-    groups.get(day).push(game);
+    groups.get(day).push(match);
   }
   container.innerHTML = [...groups.entries()].sort(([dayA], [dayB]) => dayB.localeCompare(dayA)).map(([day, games]) => `
     <section class="day-group" aria-label="Spiele vom ${escapeHtml(new Date(`${day}T12:00:00`).toLocaleDateString("de-DE", { dateStyle: "full" }))}">
       <h3 class="day-heading">${escapeHtml(new Date(`${day}T12:00:00`).toLocaleDateString("de-DE", { dateStyle: "full" }))}</h3>
-      ${[...games].reverse().map((game) => {
-        const high = Math.max(...state.players.map((player) => game.results[player.id]?.dice ?? -1));
-        const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
-        const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+      ${[...games].reverse().map((match) => {
+        const { latestGame } = match;
+        const starter = state.players.find((player) => player.id === latestGame.starterId)?.name || "Unbekannt";
+        const time = new Date(latestGame.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
         return `<article class="history-card">
-          <div class="history-top"><div><div class="history-date">Spiel · ${time} Uhr${game.matchEnded ? " · Spiel beendet" : ""}</div><div class="history-starter">Start: ${escapeHtml(starter)}</div></div>
-          <button class="history-delete" type="button" data-delete="${escapeHtml(game.id)}" aria-label="Spiel vom ${escapeHtml(day)} um ${time} Uhr löschen">Löschen</button></div>
+          <div class="history-top"><div><div class="history-date">Spiel · ${match.games.length} ${match.games.length === 1 ? "Runde" : "Runden"} · ${time} Uhr${match.completed ? " · Spiel beendet" : ""}</div><div class="history-starter">Start: ${escapeHtml(starter)}</div></div>
+          <button class="history-delete" type="button" data-delete-match="${escapeHtml(match.id)}" aria-label="Spiel vom ${escapeHtml(day)} mit ${match.games.length} ${match.games.length === 1 ? "Runde" : "Runden"} löschen">Löschen</button></div>
           <div class="history-results">${state.players.map((player) => {
-            const result = game.results[player.id];
-            const achievements = CATEGORIES.reduce((sum, category) => sum + (result?.achievements[category] || 0), 0)
-              + (result?.achievements["1000"] || 0);
-            return `<span class="history-result ${result?.dice === high ? "winner" : ""}">${escapeHtml(player.name)} · ${result?.dice ?? 0}${result?.dice === high ? " ★" : ""}${achievements ? ` · ${achievements} Erfolge` : ""}</span>`;
+            const isWinner = match.winnerIds.includes(player.id);
+            const achievements = Object.values(match.achievements[player.id]).reduce((sum, count) => sum + count, 0);
+            return `<span class="history-result ${isWinner ? "winner" : ""}">${escapeHtml(player.name)} · ${match.scores[player.id].toLocaleString("de-DE")}${isWinner ? " ★" : ""}${achievements ? ` · ${achievements} Erfolge` : ""}</span>`;
           }).join("")}</div>
         </article>`;
       }).join("")}
@@ -236,18 +275,19 @@ function renderCalendar() {
   const month = displayedCalendarMonth.getMonth();
   const firstWeekday = (new Date(year, month, 1).getDay() + 6) % 7;
   const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const gamesPerDay = new Map();
-  for (const game of state.games) {
-    const day = gameDay(game);
-    gamesPerDay.set(day, (gamesPerDay.get(day) || 0) + 1);
+  const matchesPerDay = new Map();
+  const allMatches = matchSummaries();
+  for (const match of allMatches) {
+    matchesPerDay.set(match.day, (matchesPerDay.get(match.day) || 0) + 1);
   }
+  const completedMatches = allMatches.filter((match) => match.completed);
 
   document.querySelector("#calendar-month").textContent = new Date(year, month, 1)
     .toLocaleDateString("de-DE", { month: "long", year: "numeric" });
   const cells = Array.from({ length: firstWeekday }, () => `<span class="calendar-empty" aria-hidden="true"></span>`);
   for (let dayNumber = 1; dayNumber <= daysInMonth; dayNumber += 1) {
     const day = localDateKey(new Date(year, month, dayNumber));
-    const gameCount = gamesPerDay.get(day) || 0;
+    const gameCount = matchesPerDay.get(day) || 0;
     const classes = ["calendar-day", gameCount ? "has-games" : "", day === selectedCalendarDay ? "selected" : "", day === localDateKey() ? "today" : ""]
       .filter(Boolean).join(" ");
     const label = dateFromKey(day).toLocaleDateString("de-DE", { dateStyle: "full" });
@@ -259,28 +299,27 @@ function renderCalendar() {
 
   const selectedDate = dateFromKey(selectedCalendarDay);
   document.querySelector("#calendar-day-heading").textContent = `Spiele am ${selectedDate.toLocaleDateString("de-DE", { dateStyle: "full" })}`;
-  const games = state.games.filter((game) => gameDay(game) === selectedCalendarDay)
-    .sort((gameA, gameB) => new Date(gameA.date) - new Date(gameB.date));
+  const games = completedMatches.filter((match) => match.day === selectedCalendarDay)
+    .sort((matchA, matchB) => new Date(matchA.games[0].date) - new Date(matchB.games[0].date));
   const results = document.querySelector("#calendar-day-results");
   if (!games.length) {
-    results.innerHTML = `<p class="calendar-empty-results">An diesem Tag wurden keine Spiele erfasst.</p>`;
+    const hasUnfinishedMatch = allMatches.some((match) => match.day === selectedCalendarDay);
+    results.innerHTML = `<p class="calendar-empty-results">${hasUnfinishedMatch ? "Für diesen Tag gibt es noch kein abgeschlossenes Spiel." : "An diesem Tag wurden keine Spiele erfasst."}</p>`;
     return;
   }
   results.innerHTML = games.map((game, gameIndex) => {
-    const high = Math.max(...state.players.map((player) => game.results[player.id]?.dice ?? -1));
-    const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
-    const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
+    const starter = state.players.find((player) => player.id === game.latestGame.starterId)?.name || "Unbekannt";
+    const time = new Date(game.latestGame.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     return `<article class="calendar-result-card">
-      <div class="calendar-result-heading"><strong>Spiel ${gameIndex + 1}${game.matchEnded ? " · Spiel beendet" : ""}</strong><span>${time} Uhr · Start: ${escapeHtml(starter)}</span></div>
+      <div class="calendar-result-heading"><strong>Spiel ${gameIndex + 1} · ${game.games.length} ${game.games.length === 1 ? "Runde" : "Runden"}${game.completed ? " · Spiel beendet" : ""}</strong><span>${time} Uhr · Start: ${escapeHtml(starter)}</span></div>
       <div class="calendar-player-results">${state.players.map((player) => {
-        const result = game.results[player.id] || { dice: 0, achievements: {} };
         const achievements = CATEGORIES
-          .map((category) => [category, (result.achievements[category] || 0) + (category === "10000" ? result.achievements["1000"] || 0 : 0)])
-          .filter(([, count]) => count > 0)
-          .map(([category, count]) => `${Number(category).toLocaleString("de-DE")}er × ${count}`);
+          .filter((category) => game.achievements[player.id][category] > 0)
+          .map((category) => `${Number(category).toLocaleString("de-DE")}er × ${game.achievements[player.id][category]}`);
+        const isWinner = game.winnerIds.includes(player.id);
         return `<div class="calendar-player-result">
-          <strong>${escapeHtml(player.name)}${result.dice === high ? " ★" : ""}</strong>
-          <span>${result.dice.toLocaleString("de-DE")} Punkte${achievements.length ? ` · ${achievements.join(" · ")}` : ""}</span>
+          <strong>${escapeHtml(player.name)}${isWinner ? " ★" : ""}</strong>
+          <span>${game.scores[player.id].toLocaleString("de-DE")} Punkte${achievements.length ? ` · ${achievements.join(" · ")}` : ""}</span>
         </div>`;
       }).join("")}</div>
     </article>`;
@@ -487,10 +526,13 @@ document.querySelector("#game-form").addEventListener("focusin", (event) => {
 });
 
 document.querySelector("#history-list").addEventListener("click", (event) => {
-  const button = event.target.closest("[data-delete]");
+  const button = event.target.closest("[data-delete-match]");
   if (!button) return;
-  if (!confirm("Dieses Spiel und seine Ergebnisse wirklich löschen?")) return;
-  state.games = state.games.filter((game) => game.id !== button.dataset.delete);
+  const matchId = button.dataset.deleteMatch;
+  const match = matchSummaries().find((summary) => summary.id === matchId);
+  if (!match || !confirm(`Dieses Spiel mit ${match.games.length} ${match.games.length === 1 ? "Runde" : "Runden"} und allen Ergebnissen wirklich löschen?`)) return;
+  state.games = state.games.filter((game) => game.matchId !== matchId);
+  state.matches = state.matches.filter((completedMatch) => completedMatch.id !== matchId);
   persist();
   showMessage("");
   render();
