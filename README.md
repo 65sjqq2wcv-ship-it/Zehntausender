@@ -6,16 +6,17 @@ Eine installierbare PWA zum Erfassen und Vergleichen von Ergebnissen im 1000er-W
 
 - Zwei bis sechs Spieler mit fester Reihenfolge; Namen und Spielerzahl lassen sich vor dem ersten gespeicherten Spiel einrichten und anpassen.
 - Pro Spiel werden je Spieler die letzte Würfelzahl sowie die Anzahl der erreichten 2.000er bis 6.000er und 10.000er erfasst. Ein separates 1.000er-Feld gibt es nicht.
-- Eine Balkenübersicht zeigt die summierten Würfelzahlen. Die Tabelle zeigt je Spieler Siege und Erfolge; die Punktesumme steht nur im Balkendiagramm. Die Gesamtzeile summiert die Erfolgskategorien.
+- Eine Balkenübersicht zeigt die Punktestände des laufenden Spiels. Die Tabelle zählt Siege und Erfolge über alle Spiele; die Gesamtzeile summiert die Erfolgskategorien.
 - Die Eingabekarten folgen ab dem gewählten Startspieler der festen Reihenfolge; beim Ändern des Startspielers bleiben bereits eingetragene Werte erhalten.
-- Alle Spieler mit dem höchsten Ergebnis eines Spiels erhalten einen Sieg, auch bei Gleichstand.
-- Der Spieler mit der niedrigsten bisherigen Gesamtsumme ist als Startspieler vorgeschlagen. Für jedes Spiel kann der Startspieler manuell gewählt werden.
+- Sobald ein Spieler mit seiner Rundensumme mehr als 10.000 Punkte erreicht, endet das Spiel. Wer dann die höchste Rundensumme hat, gewinnt; bei Gleichstand teilen sich die Spieler den Sieg. Die Punktestände starten anschließend für ein neues Spiel bei null.
+- Der Spieler mit dem niedrigsten Punktestand im laufenden Spiel ist als Startspieler vorgeschlagen. Für jedes Spiel kann der Startspieler manuell gewählt werden.
 - Spiele können einem Spieltag zugeordnet werden; der Verlauf gruppiert Spiele nach Tag. Der Spieltag ist beim Erfassen auswählbar und standardmäßig auf heute gesetzt.
 - Ein Monatskalender hebt Spieltage farblich hervor und zeigt für den ausgewählten Tag Würfelzahlen und Erfolge je Spiel und Spieler.
 - CSV-Export aller Spielergebnisse, nach Spieltag und Spiel sortiert, für Tabellenkalkulationen.
 - Lokale Speicherung im Browser; einzelne Spiele oder alle Spielstände können mit Sicherheitsabfrage gelöscht werden. Beim Zurücksetzen bleiben Spielernamen und Reihenfolge erhalten.
 - Helles Design als Standard, optionales dunkles Design mit gespeicherter Auswahl; beide orientieren sich an der blau-grauen Farbpalette der Rundenkampf-App.
 - Für Smartphones optimierte Eingaben und Schaltflächen mit großen Touch-Flächen.
+- Zahlen in Würfel- und Erfolgsfeldern werden beim Antippen markiert und können direkt überschrieben werden.
 
 ## Lokal starten
 

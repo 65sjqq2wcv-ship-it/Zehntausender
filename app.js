@@ -1,13 +1,54 @@
 const STORAGE_KEY = "tausender-state-v1";
 const THEME_STORAGE_KEY = "tausender-theme";
 const CATEGORIES = ["10000", "2000", "3000", "4000", "5000", "6000"];
+const MATCH_SCORE_LIMIT = 10000;
+
+function createMatchId() {
+  return crypto.randomUUID();
+}
 
 function createPlayer(index) {
   return { id: `p${Date.now()}-${index}-${Math.random().toString(36).slice(2, 7)}`, name: `Spieler ${index + 1}` };
 }
 
 function emptyState() {
-  return { players: [createPlayer(0), createPlayer(1)], games: [] };
+  return { players: [createPlayer(0), createPlayer(1)], games: [], matches: [], currentMatchId: createMatchId() };
+}
+
+function matchScores(matchId, matchState = state) {
+  return Object.fromEntries(matchState.players.map((player) => [
+    player.id,
+    matchState.games.reduce((score, game) => (
+      game.matchId === matchId ? score + (game.results[player.id]?.dice || 0) : score
+    ), 0)
+  ]));
+}
+
+function migrateMatchTracking(savedState) {
+  if (typeof savedState.currentMatchId === "string" && Array.isArray(savedState.matches)) {
+    for (const game of savedState.games) {
+      if (typeof game.matchId !== "string") game.matchId = savedState.currentMatchId;
+    }
+    return;
+  }
+
+  const legacyMatchId = createMatchId();
+  savedState.matches = Array.isArray(savedState.matches) ? savedState.matches : [];
+  savedState.currentMatchId = legacyMatchId;
+  savedState.games.forEach((game) => { game.matchId = legacyMatchId; });
+
+  if (!savedState.games.length) return;
+  const scores = matchScores(legacyMatchId, savedState);
+  const highestScore = Math.max(...Object.values(scores));
+  if (highestScore <= MATCH_SCORE_LIMIT) return;
+
+  const lastGame = savedState.games.at(-1);
+  const winnerIds = savedState.players
+    .filter((player) => scores[player.id] === highestScore)
+    .map((player) => player.id);
+  lastGame.matchEnded = true;
+  savedState.matches.push({ id: legacyMatchId, winnerIds, scores, completedAt: lastGame.date });
+  savedState.currentMatchId = createMatchId();
 }
 
 function loadState() {
@@ -17,6 +58,7 @@ function loadState() {
   if (!state || !Array.isArray(state.players) || !Array.isArray(state.games)) {
     throw new Error("Die gespeicherten Spieldaten haben ein ungültiges Format.");
   }
+  migrateMatchTracking(state);
   return state;
 }
 
@@ -51,16 +93,16 @@ function dateFromKey(day) {
 }
 
 function totals() {
+  const currentScores = matchScores(state.currentMatchId);
   return state.players.map((player) => {
     const result = { player, score: 0, wins: 0, achievements: Object.fromEntries(CATEGORIES.map((category) => [category, 0])) };
+    result.score = currentScores[player.id];
+    result.wins = state.matches.reduce((wins, match) => wins + ((match.winnerIds || []).includes(player.id) ? 1 : 0), 0);
     for (const game of state.games) {
       const entry = game.results[player.id];
       if (!entry) continue;
-      result.score += entry.dice;
       for (const category of CATEGORIES) result.achievements[category] += entry.achievements[category] || 0;
       result.achievements["10000"] += entry.achievements["1000"] || 0;
-      const highest = Math.max(...state.players.map((candidate) => game.results[candidate.id]?.dice ?? -1));
-      if (entry.dice === highest) result.wins += 1;
     }
     return result;
   });
@@ -101,13 +143,13 @@ function renderEntries() {
     <article class="entry-card" data-player-id="${escapeHtml(player.id)}">
       <h3>${index + 1}. ${escapeHtml(player.name)}</h3>
       <label class="dice-label" for="dice-${player.id}">Letzte Würfelzahl</label>
-      <input class="dice-input" id="dice-${player.id}" name="dice-${player.id}" type="number" min="0" step="1" inputmode="numeric" required>
+      <input class="dice-input" id="dice-${player.id}" name="dice-${player.id}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" required>
       <span class="achievement-label">Erreichte Tausender (Anzahl)</span>
       <div class="achievement-grid">
         ${CATEGORIES.map((category) => `
           <label class="achievement-field" for="achievement-${player.id}-${category}">
             <span>${Number(category).toLocaleString("de-DE")}</span>
-            <input id="achievement-${player.id}-${category}" name="achievement-${player.id}-${category}" type="number" min="0" step="1" value="0" inputmode="numeric" aria-label="${category}er für ${escapeHtml(player.name)}">
+            <input id="achievement-${player.id}-${category}" name="achievement-${player.id}-${category}" type="text" inputmode="numeric" pattern="[0-9]*" autocomplete="off" value="0" aria-label="${category}er für ${escapeHtml(player.name)}">
           </label>`).join("")}
       </div>
     </article>`).join("");
@@ -176,7 +218,7 @@ function renderHistory() {
         const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
         const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
         return `<article class="history-card">
-          <div class="history-top"><div><div class="history-date">Spiel · ${time} Uhr</div><div class="history-starter">Start: ${escapeHtml(starter)}</div></div>
+          <div class="history-top"><div><div class="history-date">Spiel · ${time} Uhr${game.matchEnded ? " · Spiel beendet" : ""}</div><div class="history-starter">Start: ${escapeHtml(starter)}</div></div>
           <button class="history-delete" type="button" data-delete="${escapeHtml(game.id)}" aria-label="Spiel vom ${escapeHtml(day)} um ${time} Uhr löschen">Löschen</button></div>
           <div class="history-results">${state.players.map((player) => {
             const result = game.results[player.id];
@@ -229,7 +271,7 @@ function renderCalendar() {
     const starter = state.players.find((player) => player.id === game.starterId)?.name || "Unbekannt";
     const time = new Date(game.date).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" });
     return `<article class="calendar-result-card">
-      <div class="calendar-result-heading"><strong>Spiel ${gameIndex + 1}</strong><span>${time} Uhr · Start: ${escapeHtml(starter)}</span></div>
+      <div class="calendar-result-heading"><strong>Spiel ${gameIndex + 1}${game.matchEnded ? " · Spiel beendet" : ""}</strong><span>${time} Uhr · Start: ${escapeHtml(starter)}</span></div>
       <div class="calendar-player-results">${state.players.map((player) => {
         const result = game.results[player.id] || { dice: 0, achievements: {} };
         const achievements = CATEGORIES
@@ -378,9 +420,15 @@ document.querySelector("#game-form").addEventListener("submit", (event) => {
   const form = new FormData(event.currentTarget);
   const results = {};
   for (const player of state.players) {
-    const dice = Number(form.get(`dice-${player.id}`));
-    const achievements = Object.fromEntries(CATEGORIES.map((category) => [category, Number(form.get(`achievement-${player.id}-${category}`))]));
-    if (!Number.isSafeInteger(dice) || dice < 0 || Object.values(achievements).some((value) => !Number.isSafeInteger(value) || value < 0)) {
+    const diceInput = String(form.get(`dice-${player.id}`) || "").trim();
+    const dice = Number(diceInput);
+    const achievementInputs = CATEGORIES.map((category) => [
+      category,
+      String(form.get(`achievement-${player.id}-${category}`) || "").trim()
+    ]);
+    const achievements = Object.fromEntries(achievementInputs.map(([category, value]) => [category, Number(value || 0)]));
+    if (!/^\d+$/.test(diceInput) || !Number.isSafeInteger(dice) || Object.values(achievements).some((value) => !Number.isSafeInteger(value) || value < 0)
+      || achievementInputs.some(([, value]) => value && !/^\d+$/.test(value))) {
       showMessage("Bitte nur ganze, nicht negative Zahlen eintragen.");
       return;
     }
@@ -400,21 +448,42 @@ document.querySelector("#game-form").addEventListener("submit", (event) => {
     showMessage("Bitte wähle einen Spieltag aus.");
     return;
   }
-  state.games.push({
+  const game = {
     id: crypto.randomUUID(),
     date: new Date().toISOString(),
     day: selectedDay,
     starterId: document.querySelector("#starter").value,
+    matchId: state.currentMatchId,
     results
-  });
+  };
+  state.games.push(game);
+  const scores = matchScores(state.currentMatchId);
+  const highestScore = Math.max(...Object.values(scores));
+  const matchEnded = highestScore > MATCH_SCORE_LIMIT;
+  let endMessage = "";
+  if (matchEnded) {
+    const winnerIds = state.players
+      .filter((player) => scores[player.id] === highestScore)
+      .map((player) => player.id);
+    const winners = state.players.filter((player) => winnerIds.includes(player.id)).map((player) => player.name);
+    game.matchEnded = true;
+    state.matches.push({ id: state.currentMatchId, winnerIds, scores, completedAt: game.date });
+    state.currentMatchId = createMatchId();
+    endMessage = `Spiel beendet! ${winners.join(" und ")} ${winners.length === 1 ? "gewinnt" : "gewinnen"} mit ${highestScore.toLocaleString("de-DE")} Punkten. Ein neues Spiel wurde gestartet.`;
+  }
   selectedCalendarDay = selectedDay;
   displayedCalendarMonth = dateFromKey(selectedDay);
   persist();
   const standings = totals();
   const lowest = Math.min(...standings.map((standing) => standing.score));
   document.querySelector("#starter").value = standings.find((standing) => standing.score === lowest).player.id;
-  showMessage("Spiel gespeichert. Die Spielerreihenfolge ist jetzt festgelegt.");
+  showMessage(endMessage || "Spiel gespeichert. Die Spielerreihenfolge ist jetzt festgelegt.");
   render();
+});
+
+document.querySelector("#game-form").addEventListener("focusin", (event) => {
+  const input = event.target.closest('input[inputmode="numeric"]');
+  if (input) input.select();
 });
 
 document.querySelector("#history-list").addEventListener("click", (event) => {
@@ -431,6 +500,8 @@ document.querySelector("#reset-games").addEventListener("click", () => {
   if (!state.games.length) return;
   if (!confirm("Alle gespeicherten Spiele und Spielstände wirklich löschen? Spielernamen und Reihenfolge bleiben erhalten.")) return;
   state.games = [];
+  state.matches = [];
+  state.currentMatchId = createMatchId();
   selectedCalendarDay = localDateKey();
   displayedCalendarMonth = dateFromKey(selectedCalendarDay);
   persist();
