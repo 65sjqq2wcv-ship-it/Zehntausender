@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f8fafb">
+    <meta name="description" content="Spielstände und Erfolge für das 1000er-Würfelspiel erfassen.">
+    <title>Zehntausender – Spielstände</title>
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="icon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="styles.css">
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="#" aria-label="Zehntausender Startseite">
+        <span class="brand-mark" aria-hidden="true">10k</span>
+        <span>Zehntausender <small>SPIELSTÄNDE</small></span>
+      </a>
+      <div class="header-actions">
+        <span class="offline-label"><span></span> Offline bereit</span>
+        <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Dunkles Design aktivieren" title="Dunkles Design aktivieren">
+          <span aria-hidden="true">☾</span><span class="theme-toggle-label">Dunkel</span>
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="intro">
+        <div>
+          <p class="eyebrow">EURE RUNDE, EUER VERLAUF</p>
+          <h1>Der Spielstand.<br><span>Immer im Blick.</span></h1>
+          <p class="intro-copy">Ergebnisse festhalten, Erfolge zählen und sehen, wer gerade vorne liegt.</p>
+        </div>
+        <div class="intro-dice" aria-hidden="true">⚄</div>
+      </section>
+
+      <div id="app-message" class="message" role="status" hidden></div>
+
+      <section class="panel overview" aria-labelledby="overview-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">DAS SPIEL IN ZAHLEN</p>
+            <h2 id="overview-heading">Gesamtübersicht</h2>
+          </div>
+          <span id="game-count" class="count-pill">0 Spiele</span>
+        </div>
+        <div id="score-chart" class="score-chart"></div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr id="stats-head">
+                <th scope="col">Spieler</th>
+                <th scope="col">Summe</th>
+                <th scope="col">Siege</th>
+              </tr>
+            </thead>
+            <tbody id="stats-body"></tbody>
+            <tfoot id="stats-foot"></tfoot>
+          </table>
+        </div>
+        <p class="table-note">Auf dem Handy kannst du die Tabelle seitlich wischen. Gleichstand zählt für alle Bestplatzierten als Sieg.</p>
+      </section>
+
+      <section class="panel setup-panel" aria-labelledby="players-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">FESTE SPIELERREIHENFOLGE</p>
+            <h2 id="players-heading">Mitspieler</h2>
+          </div>
+          <span id="player-count" class="count-pill">2 / 6</span>
+        </div>
+        <p class="section-copy">Die Reihenfolge bleibt nach dem ersten gespeicherten Spiel unverändert.</p>
+        <form id="players-form">
+          <ol id="players-list" class="players-list"></ol>
+          <div class="setup-actions">
+            <button id="add-player" class="button button-quiet" type="button">＋ Spieler hinzufügen</button>
+            <button class="button button-secondary" type="submit">Namen speichern</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="panel entry-panel" aria-labelledby="entry-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">NEUES ERGEBNIS</p>
+            <h2 id="entry-heading">Spiel erfassen</h2>
+          </div>
+          <span class="entry-number" aria-hidden="true">＋</span>
+        </div>
+        <p class="section-copy">Trage pro Spieler die letzte Würfelzahl ein und ergänze die erreichten Tausender.</p>
+        <label class="starter-label" for="starter">Wer startet dieses Spiel?</label>
+        <select id="starter" class="starter-select"></select>
+        <form id="game-form">
+          <div id="game-entries" class="game-entries"></div>
+          <button class="button button-primary save-game" type="submit">Spiel speichern <span aria-hidden="true">→</span></button>
+        </form>
+      </section>
+
+      <section class="history-section" aria-labelledby="history-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">BISHERIGE SPIELE</p>
+            <h2 id="history-heading">Verlauf</h2>
+          </div>
+        </div>
+        <div id="history-list" class="history-list"></div>
+      </section>
+    </main>
+
+    <footer>Deine Spielstände bleiben auf diesem Gerät gespeichert.</footer>
+    <script src="app.js"></script>
+  </body>
+</html>
