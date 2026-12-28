@@ -1,4 +1,4 @@
-const CACHE_NAME = "zehntausender-v20";
+const CACHE_NAME = "zehntausender-v25";
 const APP_FILES = [
   "./",
   "./index.html",

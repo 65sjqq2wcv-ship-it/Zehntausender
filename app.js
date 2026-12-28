@@ -300,7 +300,7 @@ function renderCalendar() {
   const selectedDate = dateFromKey(selectedCalendarDay);
   document.querySelector("#calendar-day-heading").textContent = `Spiele am ${selectedDate.toLocaleDateString("de-DE", { dateStyle: "full" })}`;
   const games = completedMatches.filter((match) => match.day === selectedCalendarDay)
-    .sort((matchA, matchB) => new Date(matchA.games[0].date) - new Date(matchB.games[0].date));
+    .sort((matchA, matchB) => new Date(matchB.latestGame.date) - new Date(matchA.latestGame.date));
   const results = document.querySelector("#calendar-day-results");
   if (!games.length) {
     const hasUnfinishedMatch = allMatches.some((match) => match.day === selectedCalendarDay);
@@ -405,13 +405,37 @@ function applyTheme(theme) {
     : `<span aria-hidden="true">☾</span><span class="theme-toggle-label">Dunkel</span>`;
   button.setAttribute("aria-label", `${isDark ? "Helles" : "Dunkles"} Design aktivieren`);
   button.title = `${isDark ? "Helles" : "Dunkles"} Design aktivieren`;
-  document.querySelector('meta[name="theme-color"]').content = isDark ? "#171e2b" : "#f8fafb";
+  document.querySelector('meta[name="theme-color"]').content = isDark ? "#111b2d" : "#f5f7fb";
 }
 
 document.querySelector("#theme-toggle").addEventListener("click", () => {
   const nextTheme = document.body.dataset.theme === "dark" ? "light" : "dark";
   localStorage.setItem(THEME_STORAGE_KEY, nextTheme);
   applyTheme(nextTheme);
+});
+
+const menuToggle = document.querySelector("#menu-toggle");
+const mainMenu = document.querySelector("#main-menu");
+
+menuToggle.addEventListener("click", () => {
+  const isOpen = menuToggle.getAttribute("aria-expanded") === "true";
+  menuToggle.setAttribute("aria-expanded", String(!isOpen));
+  menuToggle.setAttribute("aria-label", isOpen ? "Menü öffnen" : "Menü schließen");
+  mainMenu.hidden = isOpen;
+});
+
+mainMenu.addEventListener("click", (event) => {
+  const target = event.target.closest("[data-view-target]");
+  if (!target) return;
+  const view = target.dataset.viewTarget;
+  document.querySelector("#main-content").dataset.view = view;
+  document.querySelectorAll("[data-view-section]").forEach((section) => {
+    section.hidden = section.dataset.viewSection !== view;
+  });
+  menuToggle.setAttribute("aria-expanded", "false");
+  menuToggle.setAttribute("aria-label", "Menü öffnen");
+  mainMenu.hidden = true;
+  document.querySelector("#main-content").scrollIntoView({ behavior: "smooth", block: "start" });
 });
 
 document.querySelector("#players-form").addEventListener("submit", (event) => {

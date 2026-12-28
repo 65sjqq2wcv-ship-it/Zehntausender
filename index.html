@@ -11,12 +11,12 @@
     <link rel="icon" href="icon.svg" type="image/svg+xml">
     <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
     <link rel="apple-touch-icon" href="apple-touch-icon.png" sizes="180x180">
-    <link rel="stylesheet" href="styles.css">
+    <link rel="stylesheet" href="styles.css?v=4">
   </head>
   <body>
     <header class="topbar">
       <a class="brand" href="#" aria-label="Zehntausender Startseite">
-        <span class="brand-mark" aria-hidden="true">10k</span>
+        <img class="brand-logo" src="icon.svg" alt="">
         <span>Zehntausender <small>SPIELSTÄNDE</small></span>
       </a>
       <div class="header-actions">
@@ -24,22 +24,18 @@
         <button id="theme-toggle" class="theme-toggle" type="button" aria-label="Dunkles Design aktivieren" title="Dunkles Design aktivieren">
           <span aria-hidden="true">☾</span><span class="theme-toggle-label">Dunkel</span>
         </button>
+        <button id="menu-toggle" class="menu-toggle" type="button" aria-expanded="false" aria-controls="main-menu" aria-label="Menü öffnen">☰</button>
       </div>
+      <nav id="main-menu" class="main-menu" aria-label="Hauptmenü" hidden>
+        <button type="button" data-view-target="overview">Spielübersicht</button>
+        <button type="button" data-view-target="players">Mitspieler</button>
+      </nav>
     </header>
 
-    <main>
-      <section class="intro">
-        <div>
-          <p class="eyebrow">EURE RUNDE, EUER VERLAUF</p>
-          <h1>Der Spielstand.<br><span>Immer im Blick.</span></h1>
-          <p class="intro-copy">Ergebnisse festhalten, Erfolge zählen und sehen, wer gerade vorne liegt.</p>
-        </div>
-        <div class="intro-dice" aria-hidden="true">⚄</div>
-      </section>
-
+    <main id="main-content" data-view="overview">
       <div id="app-message" class="message" role="status" hidden></div>
 
-      <section class="panel overview" aria-labelledby="overview-heading">
+      <section class="panel overview" data-view-section="overview" aria-labelledby="overview-heading">
         <div class="section-heading">
           <div>
             <p class="eyebrow">DAS SPIEL IN ZAHLEN</p>
@@ -48,6 +44,10 @@
           <span id="game-count" class="count-pill">0 Spiele</span>
         </div>
         <div id="score-chart" class="score-chart"></div>
+      </section>
+
+      <details class="panel table-panel" data-view-section="overview">
+        <summary class="details-summary">Erfolgsübersicht als Tabelle</summary>
         <div class="table-wrap">
           <table>
             <thead>
@@ -60,10 +60,9 @@
             <tfoot id="stats-foot"></tfoot>
           </table>
         </div>
-        <p class="table-note">Das Balkendiagramm zeigt die Punktestände des laufenden Spiels. Siege und Tausender-Erfolge zählen über alle beendeten und laufenden Spiele. Auf dem Handy kannst du die Tabelle seitlich wischen.</p>
-      </section>
+      </details>
 
-      <section class="panel setup-panel" aria-labelledby="players-heading">
+      <section class="panel setup-panel" data-view-section="players" aria-labelledby="players-heading" hidden>
         <div class="section-heading">
           <div>
             <p class="eyebrow">FESTE SPIELERREIHENFOLGE</p>
@@ -81,7 +80,7 @@
         </form>
       </section>
 
-      <section class="panel entry-panel" aria-labelledby="entry-heading">
+      <section class="panel entry-panel" data-view-section="overview" aria-labelledby="entry-heading">
         <div class="section-heading">
           <div>
             <p class="eyebrow">NEUES ERGEBNIS</p>
@@ -102,41 +101,45 @@
         </form>
       </section>
 
-      <section class="panel calendar-panel" aria-labelledby="calendar-heading">
-        <div class="section-heading">
+      <details class="panel calendar-panel" data-view-section="overview">
+        <summary class="section-heading calendar-summary">
           <div>
             <p class="eyebrow">SPIELTAGE AUF EINEN BLICK</p>
             <h2 id="calendar-heading">Kalender</h2>
           </div>
+          <span id="calendar-month" class="calendar-month"></span>
+          <span class="details-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="calendar-content">
           <div class="calendar-controls">
             <button id="calendar-prev" class="calendar-nav" type="button" aria-label="Vorheriger Monat">‹</button>
-            <span id="calendar-month" class="calendar-month"></span>
             <button id="calendar-next" class="calendar-nav" type="button" aria-label="Nächster Monat">›</button>
           </div>
+          <div class="calendar-weekdays" aria-hidden="true">
+            <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
+          </div>
+          <div id="calendar-grid" class="calendar-grid" role="group" aria-label="Spieltage auswählen"></div>
+          <div class="calendar-day-panel">
+            <h3 id="calendar-day-heading" class="calendar-day-heading"></h3>
+            <div id="calendar-day-results" class="calendar-day-results"></div>
+          </div>
         </div>
-        <div class="calendar-weekdays" aria-hidden="true">
-          <span>Mo</span><span>Di</span><span>Mi</span><span>Do</span><span>Fr</span><span>Sa</span><span>So</span>
-        </div>
-        <div id="calendar-grid" class="calendar-grid" role="group" aria-label="Spieltage auswählen"></div>
-        <div class="calendar-day-panel">
-          <h3 id="calendar-day-heading" class="calendar-day-heading"></h3>
-          <div id="calendar-day-results" class="calendar-day-results"></div>
-        </div>
-      </section>
+      </details>
 
-      <section class="history-section" aria-labelledby="history-heading">
-        <div class="section-heading">
+      <details class="history-section" data-view-section="overview">
+        <summary class="section-heading history-summary">
           <div>
             <p class="eyebrow">BISHERIGE SPIELE</p>
             <h2 id="history-heading">Verlauf</h2>
           </div>
-          <div class="history-actions">
+          <span class="details-chevron" aria-hidden="true">⌄</span>
+        </summary>
+        <div class="history-actions">
             <button id="export-games" class="button button-secondary export-button" type="button" disabled>↓ CSV exportieren</button>
             <button id="reset-games" class="button button-danger reset-button" type="button" disabled>Spielstände löschen</button>
-          </div>
         </div>
         <div id="history-list" class="history-list"></div>
-      </section>
+      </details>
     </main>
 
     <footer>Deine Spielstände bleiben auf diesem Gerät gespeichert.</footer>
