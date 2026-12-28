@@ -164,11 +164,14 @@ function renderStarter() {
   const select = document.querySelector("#starter");
   const current = select.value;
   const standings = totals();
-  const lowest = Math.min(...standings.map((standing) => standing.score));
-  const suggested = standings.find((standing) => standing.score === lowest)?.player.id;
+  const hasCurrentMatchGames = state.games.some((game) => game.matchId === state.currentMatchId);
+  const previousMatch = hasCurrentMatchGames ? null : state.matches.at(-1);
+  const suggested = previousMatch?.scores
+    ? state.players.reduce((lowest, player) => previousMatch.scores[player.id] < previousMatch.scores[lowest.id] ? player : lowest, state.players[0]).id
+    : standings.find((standing) => standing.score === Math.min(...standings.map((row) => row.score)))?.player.id;
   select.innerHTML = state.players.map((player) => `
     <option value="${escapeHtml(player.id)}">${escapeHtml(player.name)}${player.id === suggested ? " · niedrigste Gesamtsumme" : ""}</option>`).join("");
-  select.value = state.players.some((player) => player.id === current) ? current : suggested;
+  select.value = previousMatch ? suggested : state.players.some((player) => player.id === current) ? current : suggested;
 }
 
 function playersFromStarter(starterId) {
@@ -262,8 +265,7 @@ function renderHistory() {
           <button class="history-delete" type="button" data-delete-match="${escapeHtml(match.id)}" aria-label="Spiel vom ${escapeHtml(day)} mit ${match.games.length} ${match.games.length === 1 ? "Runde" : "Runden"} löschen">Löschen</button></div>
           <div class="history-results">${state.players.map((player) => {
             const isWinner = match.winnerIds.includes(player.id);
-            const achievements = Object.values(match.achievements[player.id]).reduce((sum, count) => sum + count, 0);
-            return `<span class="history-result ${isWinner ? "winner" : ""}">${escapeHtml(player.name)} · ${match.scores[player.id].toLocaleString("de-DE")}${isWinner ? " ★" : ""}${achievements ? ` · ${achievements} Erfolge` : ""}</span>`;
+            return `<span class="history-result ${isWinner ? "winner" : ""}">${escapeHtml(player.name)} · ${match.scores[player.id].toLocaleString("de-DE")}${isWinner ? " ★" : ""}</span>`;
           }).join("")}</div>
         </article>`;
       }).join("")}
@@ -388,6 +390,36 @@ function render() {
   renderStats();
   renderCalendar();
   renderHistory();
+  const matchCompleted = state.matches.some((match) => match.id === state.currentMatchId);
+  document.querySelector("#game-day-field").hidden = matchCompleted;
+  document.querySelector("#starter-label").hidden = matchCompleted;
+  document.querySelector("#starter").hidden = matchCompleted;
+  document.querySelector("#game-form").hidden = matchCompleted;
+  document.querySelector("#start-next-match").hidden = !matchCompleted;
+}
+
+function showMatchEndedDialog() {
+  const match = state.matches.find((entry) => entry.id === state.currentMatchId);
+  if (!match) return;
+  const results = state.players
+    .map((player) => ({ player, score: match.scores[player.id] || 0, winner: match.winnerIds.includes(player.id) }))
+    .sort((resultA, resultB) => resultB.score - resultA.score);
+  document.querySelector("#match-ended-results").innerHTML = results.map(({ player, score, winner }) => `
+    <div class="match-ended-result ${winner ? "winner" : ""}">
+      <strong>${escapeHtml(player.name)}${winner ? " ★" : ""}</strong>
+      <span>${score.toLocaleString("de-DE")} Punkte</span>
+    </div>`).join("");
+  document.querySelector("#match-ended-dialog").showModal();
+}
+
+function startNextMatch() {
+  if (!state.matches.some((match) => match.id === state.currentMatchId)) return;
+  const dialog = document.querySelector("#match-ended-dialog");
+  if (dialog.open) dialog.close();
+  state.currentMatchId = createMatchId();
+  persist();
+  showMessage("");
+  render();
 }
 
 function escapeHtml(value) {
@@ -437,6 +469,12 @@ mainMenu.addEventListener("click", (event) => {
   mainMenu.hidden = true;
   document.querySelector("#main-content").scrollIntoView({ behavior: "smooth", block: "start" });
 });
+
+document.querySelector("#dialog-start-next-match").addEventListener("click", startNextMatch);
+document.querySelector("#dialog-dismiss").addEventListener("click", () => {
+  document.querySelector("#match-ended-dialog").close();
+});
+document.querySelector("#start-next-match").addEventListener("click", startNextMatch);
 
 document.querySelector("#players-form").addEventListener("submit", (event) => {
   event.preventDefault();
@@ -523,16 +561,12 @@ document.querySelector("#game-form").addEventListener("submit", (event) => {
   const scores = matchScores(state.currentMatchId);
   const highestScore = Math.max(...Object.values(scores));
   const matchEnded = highestScore > MATCH_SCORE_LIMIT;
-  let endMessage = "";
   if (matchEnded) {
     const winnerIds = state.players
       .filter((player) => scores[player.id] === highestScore)
       .map((player) => player.id);
-    const winners = state.players.filter((player) => winnerIds.includes(player.id)).map((player) => player.name);
     game.matchEnded = true;
     state.matches.push({ id: state.currentMatchId, winnerIds, scores, completedAt: game.date });
-    state.currentMatchId = createMatchId();
-    endMessage = `Spiel beendet! ${winners.join(" und ")} ${winners.length === 1 ? "gewinnt" : "gewinnen"} mit ${highestScore.toLocaleString("de-DE")} Punkten. Ein neues Spiel wurde gestartet.`;
   }
   selectedCalendarDay = selectedDay;
   displayedCalendarMonth = dateFromKey(selectedDay);
@@ -540,8 +574,9 @@ document.querySelector("#game-form").addEventListener("submit", (event) => {
   const standings = totals();
   const lowest = Math.min(...standings.map((standing) => standing.score));
   document.querySelector("#starter").value = standings.find((standing) => standing.score === lowest).player.id;
-  showMessage(endMessage || "Spiel gespeichert. Die Spielerreihenfolge ist jetzt festgelegt.");
+  showMessage(matchEnded ? "" : "Runde gespeichert.");
   render();
+  if (matchEnded) showMatchEndedDialog();
 });
 
 document.querySelector("#game-form").addEventListener("focusin", (event) => {
